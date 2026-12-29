@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b1026">
+<meta name="description" content="花火帖 — 玉の型と色を仕立てて打ち上げ、注文帖を満たしていく花火師の工房。">
+<title>花火帖（Hanabi-chō）</title>
+<style>
+:root{
+  color-scheme:dark;
+  --night:#0b1026; --night2:#131a3a; --surface:#171f42; --surface2:#1e2752;
+  --ink:#f4ecd8; --muted:#b9b4a3; --shu:#e4572e; --gold:#e8b44a; --line:#39437a;
+  --radius:14px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--night);color:var(--ink);
+  font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",system-ui,sans-serif;line-height:1.6}
+h1,h2{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;letter-spacing:.08em}
+.wrap{max-width:1080px;margin:0 auto;padding:20px 16px 96px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;border-bottom:1px solid var(--line);padding-bottom:12px}
+h1{font-size:2rem;margin:0}
+.en{color:var(--gold);font-size:.78rem;letter-spacing:.22em}
+.rank{margin-left:auto;text-align:right}
+.rank b{color:var(--gold);font-size:1.1rem}
+.lead{color:var(--muted);max-width:44em}
+.sky{position:relative;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:linear-gradient(#070b1e,#101736 70%,#1a2148)}
+canvas{display:block;width:100%;height:min(52vh,460px);cursor:pointer}
+.sky .hint{position:absolute;left:12px;bottom:8px;color:var(--muted);font-size:.82rem;pointer-events:none}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+.panel h2{margin:0 0 10px;font-size:1.15rem}
+label{display:block;font-size:.86rem;color:var(--muted);margin:12px 0 6px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;color:var(--ink);background:var(--surface2);border:1px solid var(--line);
+  border-radius:10px;min-height:48px;padding:8px 14px;cursor:pointer}
+button:hover{border-color:var(--gold)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button[aria-pressed="true"]{background:var(--shu);border-color:var(--shu);color:#fff;font-weight:700}
+button:disabled{opacity:.45;cursor:not-allowed}
+.swatch{width:48px;height:48px;border-radius:50%;padding:0;position:relative}
+.swatch[aria-pressed="true"]{box-shadow:0 0 0 3px var(--night),0 0 0 6px var(--gold);background:inherit}
+input[type=range]{width:100%;min-height:48px;accent-color:var(--shu)}
+input[type=text]{font:inherit;font-size:16px;color:var(--ink);background:var(--night2);
+  border:1px solid var(--line);border-radius:10px;min-height:48px;padding:8px 12px;width:100%}
+.launch{width:100%;background:var(--shu);border-color:var(--shu);color:#fff;font-size:1.15rem;font-weight:700;margin-top:16px}
+.msg{min-height:1.6em;color:var(--gold);margin-top:10px}
+.order{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px dashed var(--line)}
+.order:last-child{border-bottom:none}
+.stamp{flex:0 0 auto;width:44px;height:44px;border:2px solid var(--line);border-radius:50%;
+  display:grid;place-items:center;color:var(--muted);font-size:.72rem}
+.order.done .stamp{border-color:var(--shu);color:var(--shu);font-weight:700;transform:rotate(-8deg)}
+.order p{margin:0}.order small{color:var(--muted)}
+.shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.shell{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--night2)}
+.shell .dots{display:flex;gap:4px;margin:6px 0}
+.dot{width:18px;height:18px;border-radius:50%;border:1px solid rgba(255,255,255,.4)}
+.shell button{min-height:48px;width:100%;margin-top:6px}
+.empty{color:var(--muted)}
+.stats{display:flex;flex-wrap:wrap;gap:16px;color:var(--muted)}
+.stats b{color:var(--ink);font-variant-numeric:tabular-nums}
+footer{margin-top:28px;color:var(--muted);font-size:.86rem}
+footer a{color:var(--gold);display:inline-block;min-height:48px;line-height:48px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>花火帖</h1><span class="en">HANABI-CHŌ — FIREWORKS ATELIER</span>
+  <div class="rank">位 <b id="rankName">見習い</b><br><small id="rankNext"></small></div>
+</header>
+<p class="lead">玉の型と色を仕立てて、夜空へ打ち上げる花火師の工房です。祭りの注文帖を満たすと新しい型が開き、気に入った玉は棚に残せます。空を押すと、その場所へ打ち上がります。</p>
+
+<div class="sky">
+  <canvas id="sky" aria-label="夜空。押すとその場所へ花火が打ち上がります"></canvas>
+  <div class="hint">空を押して打ち上げ ／ 星空は毎晩同じ顔ぶれです</div>
+</div>
+
+<div class="grid">
+<section class="panel" aria-labelledby="makeH">
+  <h2 id="makeH">玉を仕立てる</h2>
+  <label>型（かた）</label>
+  <div class="row" id="types" role="group" aria-label="玉の型"></div>
+  <label>色（3色まで）</label>
+  <div class="row" id="colors" role="group" aria-label="色"></div>
+  <label for="size">玉の大きさ <span id="sizeLabel">5号</span></label>
+  <input type="range" id="size" min="3" max="10" step="1" value="5">
+  <button class="launch" id="launch" type="button">🎆 打ち上げる</button>
+  <p class="msg" id="msg" aria-live="polite"></p>
+  <label for="shellName">棚に残す名前</label>
+  <input type="text" id="shellName" maxlength="24" placeholder="例: 夏の終わりの牡丹">
+  <div class="row" style="margin-top:8px">
+    <button id="saveShell" type="button">棚に残す</button>
+    <button id="soundBtn" type="button" aria-pressed="false">音: 切</button>
+    <button id="resetBtn" type="button">記録を消す</button>
+  </div>
+</section>
+
+<section class="panel" aria-labelledby="orderH">
+  <h2 id="orderH">注文帖</h2>
+  <div id="orders"></div>
+  <div class="stats" style="margin-top:14px">
+    <span>打ち上げ <b id="statLaunch">0</b> 発</span>
+    <span>注文達成 <b id="statOrder">0</b> 件</span>
+    <span>棚の玉 <b id="statShelf">0</b> 個</span>
+  </div>
+</section>
+</div>
+
+<section class="panel" style="margin-top:16px" aria-labelledby="shelfH">
+  <h2 id="shelfH">玉の棚</h2>
+  <div class="shelf" id="shelf"></div>
+  <p class="empty" id="shelfEmpty">まだ玉がありません。仕立てて「棚に残す」を押すと、ここに並びます。</p>
+</section>
+
+<footer>
+  記録はこのブラウザに保存されます。
+  <a href="https://studysaltmuse.github.io/">工房ハブへ戻る</a>
+</footer>
+</div>
+
+<script>
+"use strict";
+const TYPES=[
+ {id:"botan",name:"牡丹",desc:"丸く開く基本の玉",unlock:0},
+ {id:"kiku",name:"菊",desc:"尾を引いて長く残る",unlock:0},
+ {id:"yanagi",name:"柳",desc:"金色に垂れて落ちる",unlock:1},
+ {id:"senrin",name:"千輪",desc:"小さな花が次々に開く",unlock:3},
+ {id:"hoshi",name:"星型",desc:"星の形に開く",unlock:5},
+];
+const COLORS=[
+ {id:"shu",name:"朱",hex:"#ff5a3c"},{id:"gold",name:"金",hex:"#ffc94d"},
+ {id:"ao",name:"青",hex:"#4da3ff"},{id:"midori",name:"緑",hex:"#4ade80"},
+ {id:"murasaki",name:"紫",hex:"#c084fc"},{id:"shiro",name:"白",hex:"#f8fafc"},
+ {id:"momo",name:"桃",hex:"#ff8fb3"},{id:"daidai",name:"橙",hex:"#fb923c"},
+];
+const ORDERS=[
+ {id:"o1",title:"開会の合図",desc:"牡丹を5号以上で打ち上げる",test:d=>d.type==="botan"&&d.size>=5},
+ {id:"o2",title:"金と朱の競演",desc:"金と朱の2色で打ち上げる",test:d=>has(d,"gold")&&has(d,"shu")},
+ {id:"o3",title:"川面の柳",desc:"柳を打ち上げる（注文1件で開く）",test:d=>d.type==="yanagi"},
+ {id:"o4",title:"三色の饗宴",desc:"3色の玉を打ち上げる",test:d=>d.colors.length>=3},
+ {id:"o5",title:"大輪の菊",desc:"菊を8号以上で打ち上げる",test:d=>d.type==="kiku"&&d.size>=8},
+ {id:"o6",title:"千輪の夜",desc:"千輪を打ち上げる（注文3件で開く）",test:d=>d.type==="senrin"},
+ {id:"o7",title:"青い星",desc:"星型に青を入れて打ち上げる（注文5件で開く）",test:d=>d.type==="hoshi"&&has(d,"ao")},
+ {id:"o8",title:"フィナーレ",desc:"10号玉を3色で打ち上げる",test:d=>d.size>=10&&d.colors.length>=3},
+];
+function has(d,id){return d.colors.includes(id)}
+const RANKS=[["見習い",0],["若衆",1],["職人",3],["親方",5],["名人",7],["花火師",8]];
+const KEY="hanabi-cho-v1";
+function sanitize(raw){
+  const s={launches:0,done:[],shelf:[],sound:false};
+  if(!raw||typeof raw!=="object")return s;
+  if(Number.isFinite(raw.launches))s.launches=Math.max(0,Math.min(99999,Math.floor(raw.launches)));
+  if(Array.isArray(raw.done))s.done=[...new Set(raw.done.filter(id=>ORDERS.some(o=>o.id===id)))];
+  if(Array.isArray(raw.shelf))s.shelf=raw.shelf.filter(validShell).slice(0,60).map(x=>({
+    name:String(x.name).slice(0,24),type:x.type,
+    colors:[...new Set(x.colors.filter(c=>COLORS.some(k=>k.id===c)))].slice(0,3),
+    size:Math.max(3,Math.min(10,Math.floor(x.size)))}));
+  s.sound=raw.sound===true;
+  return s;
+}
+function validShell(x){
+  return x&&typeof x==="object"&&typeof x.name==="string"&&x.name.trim()&&
+    TYPES.some(t=>t.id===x.type)&&Array.isArray(x.colors)&&x.colors.length>0&&Number.isFinite(x.size);
+}
+function load(){try{return sanitize(JSON.parse(localStorage.getItem(KEY)))}catch(e){return sanitize(null)}}
+let state=load();
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){msg("保存できませんでした。ブラウザの空き容量を確認してください。")}}
+let design={type:"botan",colors:["shu","gold"],size:5};
+
+const $=id=>document.getElementById(id);
+function msg(t){$("msg").textContent=t}
+function unlocked(t){return state.done.length>=t.unlock}
+
+function renderControls(){
+  $("types").innerHTML="";
+  for(const t of TYPES){
+    const b=document.createElement("button");b.type="button";
+    const open=unlocked(t);
+    b.textContent=open?t.name:t.name+" 🔒注文"+t.unlock+"件";
+    b.title=t.desc;b.disabled=!open;
+    b.setAttribute("aria-pressed",String(design.type===t.id));
+    b.addEventListener("click",()=>{design.type=t.id;renderControls();msg(t.name+" — "+t.desc)});
+    $("types").appendChild(b);
+  }
+  $("colors").innerHTML="";
+  for(const c of COLORS){
+    const b=document.createElement("button");b.type="button";b.className="swatch";
+    b.style.background=c.hex;b.title=c.name;b.setAttribute("aria-label","色 "+c.name);
+    b.setAttribute("aria-pressed",String(design.colors.includes(c.id)));
+    b.addEventListener("click",()=>{
+      if(design.colors.includes(c.id)){
+        if(design.colors.length<=1){msg("色は1色以上必要です。");return}
+        design.colors=design.colors.filter(x=>x!==c.id);
+      }else{
+        if(design.colors.length>=3){msg("色は3色までです。先に1色外してください。");return}
+        design.colors.push(c.id);
+      }
+      renderControls();
+    });
+    $("colors").appendChild(b);
+  }
+  $("size").value=design.size;
+  $("sizeLabel").textContent=design.size+"号";
+  $("soundBtn").textContent="音: "+(state.sound?"入":"切");
+  $("soundBtn").setAttribute("aria-pressed",String(state.sound));
+}
+function renderOrders(){
+  $("orders").innerHTML="";
+  for(const o of ORDERS){
+    const done=state.done.includes(o.id);
+    const div=document.createElement("div");div.className="order"+(done?" done":"");
+    div.innerHTML='<div class="stamp">'+(done?"達成":"未")+"</div><div><p><b></b></p><small></small></div>";
+    div.querySelector("b").textContent=o.title;
+    div.querySelector("small").textContent=o.desc;
+    $("orders").appendChild(div);
+  }
+  const rank=[...RANKS].reverse().find(r=>state.done.length>=r[1]);
+  const next=RANKS.find(r=>r[1]>state.done.length);
+  $("rankName").textContent=rank[0];
+  $("rankNext").textContent=next?"次の位まで注文あと"+(next[1]-state.done.length)+"件":"最高位です";
+  $("statLaunch").textContent=state.launches;
+  $("statOrder").textContent=state.done.length;
+  $("statShelf").textContent=state.shelf.length;
+}
+function renderShelf(){
+  $("shelf").innerHTML="";
+  $("shelfEmpty").style.display=state.shelf.length?"none":"block";
+  state.shelf.forEach((sh,i)=>{
+    const div=document.createElement("div");div.className="shell";
+    const t=TYPES.find(x=>x.id===sh.type);
+    div.innerHTML="<b></b><div class='dots'></div><small></small>";
+    div.querySelector("b").textContent=sh.name;
+    div.querySelector("small").textContent=(t?t.name:sh.type)+"・"+sh.size+"号";
+    const dots=div.querySelector(".dots");
+    for(const cid of sh.colors){
+      const c=COLORS.find(x=>x.id===cid);if(!c)continue;
+      const d=document.createElement("span");d.className="dot";d.style.background=c.hex;d.title=c.name;dots.appendChild(d);
+    }
+    const fire=document.createElement("button");fire.type="button";fire.textContent="🎆 この玉を上げる";
+    fire.addEventListener("click",()=>{design={type:sh.type,colors:[...sh.colors],size:sh.size};renderControls();launch()});
+    const del=document.createElement("button");del.type="button";del.textContent="棚から下ろす";
+    del.addEventListener("click",()=>{state.shelf.splice(i,1);save();renderShelf();renderOrders();msg("「"+sh.name+"」を棚から下ろしました。")});
+    div.appendChild(fire);div.appendChild(del);
+    $("shelf").appendChild(div);
+  });
+}
+
+/* --- 夜空と花火 --- */
+const canvas=$("sky"),ctx=canvas.getContext("2d");
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+let W=0,H=0,particles=[],rockets=[],stars=[];
+function resize(){
+  const r=canvas.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1);
+  W=r.width;H=r.height;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+  stars=[];let seed=42;
+  const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648};
+  for(let i=0;i<110;i++)stars.push({x:rnd()*W,y:rnd()*H*0.85,r:rnd()*1.3+0.3,a:0.35+rnd()*0.6});
+}
+addEventListener("resize",resize);
+function hexOf(id){const c=COLORS.find(x=>x.id===id);return c?c.hex:"#fff"}
+function burst(x,y,d,scale){
+  const n=Math.round((reduced?40:90)*d.size/5*(scale||1));
+  const push=(angle,speed,life,grav,trail)=>{
+    particles.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
+      life,maxLife:life,grav,trail,color:hexOf(d.colors[Math.floor(Math.random()*d.colors.length)])});
+  };
+  if(d.type==="senrin"&&!scale){
+    for(let k=0;k<9;k++){
+      const a=Math.random()*Math.PI*2,r=30+Math.random()*70;
+      setTimeout(()=>burst(x+Math.cos(a)*r,y+Math.sin(a)*r*0.7,{...d,type:"botan"},0.45),k*90);
+    }
+    return;
+  }
+  for(let i=0;i<n;i++){
+    let angle,speed,life=70+Math.random()*50,grav=0.035,trail=false;
+    if(d.type==="hoshi"){
+      const seg=Math.floor(Math.random()*5),t=Math.random();
+      const a1=-Math.PI/2+seg*2*Math.PI/5,a2=-Math.PI/2+((seg+2)%5)*2*Math.PI/5;
+      const R=d.size*11;
+      const px=(Math.cos(a1)+(Math.cos(a2)-Math.cos(a1))*t)*R;
+      const py=(Math.sin(a1)+(Math.sin(a2)-Math.sin(a1))*t)*R;
+      angle=Math.atan2(py,px);speed=Math.hypot(px,py)/46;life=64+Math.random()*24;grav=0.012;
+    }else if(d.type==="yanagi"){
+      angle=Math.random()*Math.PI*2;speed=(0.6+Math.random()*1.7)*d.size/5;
+      life=130+Math.random()*90;grav=0.055;trail=true;
+    }else{
+      angle=(i/n)*Math.PI*2+Math.random()*0.05;
+      speed=(2.1+Math.random()*0.5)*d.size/5*(scale||1);
+      if(d.type==="kiku"){trail=true;life=95+Math.random()*60}
+    }
+    push(angle,speed,life,grav,trail);
+  }
+  boom(d.size);
+}
+let audioCtx=null;
+function boom(size){
+  if(!state.sound)return;
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    const t=audioCtx.currentTime,o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.type="sine";o.frequency.setValueAtTime(120+size*8,t);
+    o.frequency.exponentialRampToValueAtTime(38,t+0.5);
+    g.gain.setValueAtTime(0.22,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.6);
+    o.connect(g).connect(audioCtx.destination);o.start(t);o.stop(t+0.65);
+  }catch(e){/* 音が出なくても打ち上げは続く */}
+}
+function launchAt(tx,ty,d){
+  rockets.push({x:tx,y:H,ty,vx:0,vy:-(H-ty)/42,d:{...d,colors:[...d.colors]}});
+}
+function launch(){
+  const x=W*(0.25+Math.random()*0.5),y=H*(0.22+Math.random()*0.25);
+  launchAt(x,y,design);
+  state.launches++;
+  const newly=[];
+  for(const o of ORDERS){
+    if(!state.done.includes(o.id)&&o.test(design)){state.done.push(o.id);newly.push(o.title)}
+  }
+  const opened=TYPES.filter(t=>t.unlock===state.done.length&&newly.length).map(t=>t.name);
+  save();renderOrders();renderControls();
+  const t=TYPES.find(x=>x.id===design.type);
+  msg(t.name+" "+design.size+"号を打ち上げました。"+
+    (newly.length?" 注文「"+newly.join("」「")+"」達成！":"")+
+    (opened.length?" 新しい型「"+opened.join("」「")+"」が開きました。":""));
+}
+function frame(){
+  ctx.clearRect(0,0,W,H);
+  for(const s of stars){ctx.globalAlpha=s.a;ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,7);ctx.fill()}
+  ctx.globalAlpha=1;
+  ctx.fillStyle="#0a0f28";ctx.fillRect(0,H-26,W,26);
+  ctx.fillStyle="#e8b44a";
+  for(let i=0;i<14;i++){const x=(i*73)%Math.max(W,1);ctx.fillRect(x,H-16+(i%3)*4,3,3)}
+  rockets=rockets.filter(r=>{
+    r.y+=r.vy;r.x+=r.vx;
+    ctx.fillStyle="#ffd98a";ctx.beginPath();ctx.arc(r.x,r.y,2.4,0,7);ctx.fill();
+    if(r.y<=r.ty){burst(r.x,r.y,r.d);return false}
+    return true;
+  });
+  particles=particles.filter(p=>{
+    p.x+=p.vx;p.y+=p.vy;p.vy+=p.grav;p.vx*=0.985;p.vy*=0.99;p.life--;
+    const a=Math.max(0,p.life/p.maxLife);
+    ctx.globalAlpha=a;ctx.fillStyle=p.color;
+    ctx.beginPath();ctx.arc(p.x,p.y,p.trail?1.7:2.1,0,7);ctx.fill();
+    if(p.trail&&p.life%3===0)particles.push({x:p.x,y:p.y,vx:0,vy:0.25,life:16,maxLife:16,grav:0.01,trail:false,color:p.color});
+    return p.life>0;
+  });
+  ctx.globalAlpha=1;
+  requestAnimationFrame(frame);
+}
+
+$("launch").addEventListener("click",launch);
+canvas.addEventListener("click",e=>{
+  const r=canvas.getBoundingClientRect();
+  const x=e.clientX-r.left,y=Math.max(30,e.clientY-r.top);
+  launchAt(x,y,design);
+  state.launches++;save();renderOrders();
+  msg("空のその場所へ打ち上げました。（注文の判定は「打ち上げる」ボタンで）");
+});
+$("size").addEventListener("input",e=>{design.size=Number(e.target.value);$("sizeLabel").textContent=design.size+"号"});
+$("saveShell").addEventListener("click",()=>{
+  const name=$("shellName").value.trim()||
+    (TYPES.find(t=>t.id===design.type).name+" "+design.size+"号・"+design.colors.map(c=>COLORS.find(x=>x.id===c).name).join(""));
+  if(state.shelf.length>=60){msg("棚がいっぱいです（60個まで）。");return}
+  state.shelf.unshift({name,type:design.type,colors:[...design.colors],size:design.size});
+  $("shellName").value="";save();renderShelf();renderOrders();
+  msg("「"+name+"」を棚に残しました。");
+});
+$("soundBtn").addEventListener("click",()=>{state.sound=!state.sound;save();renderControls();msg("音を"+(state.sound?"入れ":"切り")+"ました。")});
+$("resetBtn").addEventListener("click",()=>{
+  if(!confirm("打ち上げ・注文・棚の記録をすべて消しますか？"))return;
+  state=sanitize(null);design={type:"botan",colors:["shu","gold"],size:5};
+  save();renderControls();renderOrders();renderShelf();msg("記録を消しました。まっさらな夜空です。");
+});
+
+resize();renderControls();renderOrders();renderShelf();frame();
+setTimeout(()=>launchAt(W*0.5,H*0.3,design),500);
+</script>
+<script src="https://studysaltmuse.github.io/rating.js" defer></script>
+</body>
+</html>

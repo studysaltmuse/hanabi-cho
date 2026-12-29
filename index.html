@@ -159,8 +159,16 @@ function validDateKey(k){
   return d.getFullYear()===y&&d.getMonth()===m-1&&d.getDate()===dd&&k<=dateKey(new Date());
 }
 function seedOf(str){let h=2166136261;for(const ch of str){h^=ch.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0}
-function todaysFestival(unlockedCount){
+function todaysFestival(unlockedCount,stored){
   const today=dateKey(new Date());
+  if(stored&&stored.date===today){
+    const type=TYPES.find(t=>t.id===stored.type);
+    const colors=stored.colors.map(id=>COLORS.find(c=>c.id===id)).filter(Boolean);
+    if(type&&colors.length)return {date:today,type,colors,size:stored.size,
+      title:"今日の祭り（"+today.slice(5).replace("-","/")+"）",
+      desc:type.name+"に"+colors.map(c=>c.name).join("と")+"を入れて"+stored.size+"号以上で打ち上げる",
+      test:d=>d.type===type.id&&d.size>=stored.size&&colors.every(c=>has(d,c.id))};
+  }
   let seed=seedOf("hanabi-festival:"+today);
   const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
   const open=TYPES.filter(t=>unlockedCount>=t.unlock);
@@ -180,11 +188,19 @@ function festivalStreak(dates){
   while(set.has(dateKey(cur))){streak++;cur.setDate(cur.getDate()-1)}
   return streak;
 }
+function currentFestival(){
+  const f=todaysFestival(state.done.length,state.festivalToday);
+  if(!state.festivalToday||state.festivalToday.date!==f.date){
+    state.festivalToday={date:f.date,type:f.type.id,colors:f.colors.map(c=>c.id),size:f.size};
+    save();
+  }
+  return f;
+}
 const FESTIVAL_MARKS=[[3,"三日祭り"],[7,"一週の祭り"],[14,"半月の祭り"],[30,"ひと月の祭り"],[100,"百日の祭り"]];
 const RANKS=[["見習い",0],["若衆",1],["職人",3],["親方",5],["名人",7],["花火師",8]];
 const KEY="hanabi-cho-v1";
 function sanitize(raw){
-  const s={launches:0,done:[],shelf:[],sound:false,festival:[]};
+  const s={launches:0,done:[],shelf:[],sound:false,festival:[],festivalToday:null};
   if(!raw||typeof raw!=="object")return s;
   if(Number.isFinite(raw.launches))s.launches=Math.max(0,Math.min(99999,Math.floor(raw.launches)));
   if(Array.isArray(raw.done))s.done=[...new Set(raw.done.filter(id=>ORDERS.some(o=>o.id===id)))];
@@ -193,6 +209,12 @@ function sanitize(raw){
     colors:[...new Set(x.colors.filter(c=>COLORS.some(k=>k.id===c)))].slice(0,3),
     size:Math.max(3,Math.min(10,Math.floor(x.size)))}));
   if(Array.isArray(raw.festival))s.festival=[...new Set(raw.festival.filter(validDateKey))].sort().slice(-400);
+  const ft=raw.festivalToday;
+  if(ft&&typeof ft==="object"&&validDateKey(ft.date)&&TYPES.some(t=>t.id===ft.type)&&
+     Array.isArray(ft.colors)&&ft.colors.length>=1&&ft.colors.length<=2&&
+     ft.colors.every(c=>COLORS.some(k=>k.id===c))&&Number.isFinite(ft.size))
+    s.festivalToday={date:ft.date,type:ft.type,colors:[...new Set(ft.colors)],
+      size:Math.max(3,Math.min(8,Math.floor(ft.size)))};
   s.sound=raw.sound===true;
   return s;
 }
@@ -243,7 +265,7 @@ function renderControls(){
   $("soundBtn").setAttribute("aria-pressed",String(state.sound));
 }
 function renderFestival(){
-  const f=todaysFestival(state.done.length),done=state.festival.includes(f.date);
+  const f=currentFestival(),done=state.festival.includes(f.date);
   const streak=festivalStreak(state.festival);
   const mark=[...FESTIVAL_MARKS].reverse().find(m=>state.festival.length>=m[0]);
   const next=FESTIVAL_MARKS.find(m=>m[0]>state.festival.length);
@@ -361,7 +383,7 @@ function launchAt(tx,ty,d){
   rockets.push({x:tx,y:H,ty,vx:0,vy:-(H-ty)/42,d:{...d,colors:[...d.colors]}});
 }
 function judge(d){
-  const f=todaysFestival(state.done.length); /* 表示中の条件で判定する */
+  const f=currentFestival(); /* 表示中の条件で判定する */
   state.launches++;
   const newly=[];
   for(const o of ORDERS){

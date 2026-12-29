@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b1026">
-<meta name="description" content="花火帖 — 玉の型と色を仕立てて打ち上げ、注文帖を満たしていく花火師の工房。">
+<meta name="description" content="花火帖 — 玉の型と色を仕立てて打ち上げ、注文帖と今日の祭りを満たしていく花火師の工房。">
 <title>花火帖（Hanabi-chō）</title>
 <style>
 :root{
@@ -52,6 +52,9 @@ input[type=text]{font:inherit;font-size:16px;color:var(--ink);background:var(--n
   display:grid;place-items:center;color:var(--muted);font-size:.72rem}
 .order.done .stamp{border-color:var(--shu);color:var(--shu);font-weight:700;transform:rotate(-8deg)}
 .order p{margin:0}.order small{color:var(--muted)}
+.festival{border:1px solid var(--gold);border-radius:12px;padding:12px;margin-bottom:12px;background:var(--night2)}
+.festival .order{border-bottom:none;padding:0}
+.festival .note{color:var(--muted);font-size:.86rem;margin:8px 0 0}
 .shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .shell{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--night2)}
 .shell .dots{display:flex;gap:4px;margin:6px 0}
@@ -71,7 +74,7 @@ footer a{color:var(--gold);display:inline-block;min-height:48px;line-height:48px
   <h1>花火帖</h1><span class="en">HANABI-CHŌ — FIREWORKS ATELIER</span>
   <div class="rank">位 <b id="rankName">見習い</b><br><small id="rankNext"></small></div>
 </header>
-<p class="lead">玉の型と色を仕立てて、夜空へ打ち上げる花火師の工房です。祭りの注文帖を満たすと新しい型が開き、気に入った玉は棚に残せます。空を押すと、その場所へ打ち上がります。</p>
+<p class="lead">玉の型と色を仕立てて、夜空へ打ち上げる花火師の工房です。注文帖を満たすと新しい型が開き、日替わりの「今日の祭り」で連続記録が伸び、、気に入った玉は棚に残せます。空を押すと、その場所へ打ち上がります。</p>
 
 <div class="sky">
   <canvas id="sky" aria-label="夜空。押すとその場所へ花火が打ち上がります"></canvas>
@@ -100,11 +103,13 @@ footer a{color:var(--gold);display:inline-block;min-height:48px;line-height:48px
 
 <section class="panel" aria-labelledby="orderH">
   <h2 id="orderH">注文帖</h2>
+  <div class="festival" id="festival" aria-live="polite"></div>
   <div id="orders"></div>
   <div class="stats" style="margin-top:14px">
     <span>打ち上げ <b id="statLaunch">0</b> 発</span>
     <span>注文達成 <b id="statOrder">0</b> 件</span>
     <span>棚の玉 <b id="statShelf">0</b> 個</span>
+    <span>祭りの日 <b id="statFestival">0</b> 日</span>
   </div>
 </section>
 </div>
@@ -147,10 +152,39 @@ const ORDERS=[
  {id:"o8",title:"フィナーレ",desc:"10号玉を3色で打ち上げる",test:d=>d.size>=10&&d.colors.length>=3},
 ];
 function has(d,id){return d.colors.includes(id)}
+function dateKey(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function validDateKey(k){
+  if(typeof k!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(k))return false;
+  const [y,m,dd]=k.split("-").map(Number),d=new Date(y,m-1,dd);
+  return d.getFullYear()===y&&d.getMonth()===m-1&&d.getDate()===dd&&k<=dateKey(new Date());
+}
+function seedOf(str){let h=2166136261;for(const ch of str){h^=ch.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0}
+function todaysFestival(unlockedCount){
+  const today=dateKey(new Date());
+  let seed=seedOf("hanabi-festival:"+today);
+  const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+  const open=TYPES.filter(t=>unlockedCount>=t.unlock);
+  const type=open[Math.floor(rnd()*open.length)];
+  const c1=COLORS[Math.floor(rnd()*COLORS.length)];
+  let c2=COLORS[Math.floor(rnd()*COLORS.length)];if(c2.id===c1.id)c2=COLORS[(COLORS.indexOf(c2)+1)%COLORS.length];
+  const two=rnd()<0.45, size=3+Math.floor(rnd()*6); /* 3〜8号以上 */
+  const colors=two?[c1,c2]:[c1];
+  return {date:today,type,colors,size,
+    title:"今日の祭り（"+today.slice(5).replace("-","/")+"）",
+    desc:type.name+"に"+colors.map(c=>c.name).join("と")+"を入れて"+size+"号以上で打ち上げる",
+    test:d=>d.type===type.id&&d.size>=size&&colors.every(c=>has(d,c.id))};
+}
+function festivalStreak(dates){
+  const set=new Set(dates);let streak=0;const cur=new Date();
+  if(!set.has(dateKey(cur)))cur.setDate(cur.getDate()-1);
+  while(set.has(dateKey(cur))){streak++;cur.setDate(cur.getDate()-1)}
+  return streak;
+}
+const FESTIVAL_MARKS=[[3,"三日祭り"],[7,"一週の祭り"],[14,"半月の祭り"],[30,"ひと月の祭り"],[100,"百日の祭り"]];
 const RANKS=[["見習い",0],["若衆",1],["職人",3],["親方",5],["名人",7],["花火師",8]];
 const KEY="hanabi-cho-v1";
 function sanitize(raw){
-  const s={launches:0,done:[],shelf:[],sound:false};
+  const s={launches:0,done:[],shelf:[],sound:false,festival:[]};
   if(!raw||typeof raw!=="object")return s;
   if(Number.isFinite(raw.launches))s.launches=Math.max(0,Math.min(99999,Math.floor(raw.launches)));
   if(Array.isArray(raw.done))s.done=[...new Set(raw.done.filter(id=>ORDERS.some(o=>o.id===id)))];
@@ -158,6 +192,7 @@ function sanitize(raw){
     name:String(x.name).slice(0,24),type:x.type,
     colors:[...new Set(x.colors.filter(c=>COLORS.some(k=>k.id===c)))].slice(0,3),
     size:Math.max(3,Math.min(10,Math.floor(x.size)))}));
+  if(Array.isArray(raw.festival))s.festival=[...new Set(raw.festival.filter(validDateKey))].sort().slice(-400);
   s.sound=raw.sound===true;
   return s;
 }
@@ -207,7 +242,22 @@ function renderControls(){
   $("soundBtn").textContent="音: "+(state.sound?"入":"切");
   $("soundBtn").setAttribute("aria-pressed",String(state.sound));
 }
+function renderFestival(){
+  const f=todaysFestival(state.done.length),done=state.festival.includes(f.date);
+  const streak=festivalStreak(state.festival);
+  const mark=[...FESTIVAL_MARKS].reverse().find(m=>state.festival.length>=m[0]);
+  const next=FESTIVAL_MARKS.find(m=>m[0]>state.festival.length);
+  $("festival").innerHTML='<div class="order'+(done?" done":"")+'"><div class="stamp">'+(done?"祭":"今日")+
+    '</div><div><p><b></b></p><small></small></div></div><p class="note"></p>';
+  $("festival").querySelector("b").textContent=f.title;
+  $("festival").querySelector("small").textContent=f.desc+(done?" — 達成済みです":"");
+  $("festival").querySelector(".note").textContent=
+    "連続 "+streak+" 日 ／ 祭りの日 合計 "+state.festival.length+" 日"+
+    (mark?" ／ 印「"+mark[1]+"」":"")+(next?" ／ 次の印まであと "+(next[0]-state.festival.length)+" 日":" ／ 印を全部集めました");
+  $("statFestival").textContent=state.festival.length;
+}
 function renderOrders(){
+  renderFestival();
   $("orders").innerHTML="";
   for(const o of ORDERS){
     const done=state.done.includes(o.id);
@@ -310,20 +360,28 @@ function boom(size){
 function launchAt(tx,ty,d){
   rockets.push({x:tx,y:H,ty,vx:0,vy:-(H-ty)/42,d:{...d,colors:[...d.colors]}});
 }
-function launch(){
-  const x=W*(0.25+Math.random()*0.5),y=H*(0.22+Math.random()*0.25);
-  launchAt(x,y,design);
+function judge(d){
+  const f=todaysFestival(state.done.length); /* 表示中の条件で判定する */
   state.launches++;
   const newly=[];
   for(const o of ORDERS){
-    if(!state.done.includes(o.id)&&o.test(design)){state.done.push(o.id);newly.push(o.title)}
+    if(!state.done.includes(o.id)&&o.test(d)){state.done.push(o.id);newly.push(o.title)}
   }
   const opened=TYPES.filter(t=>t.unlock===state.done.length&&newly.length).map(t=>t.name);
+  const fest=!state.festival.includes(f.date)&&f.test(d);
+  if(fest){state.festival.push(f.date);state.festival.sort()}
   save();renderOrders();renderControls();
+  return {newly,opened,fest};
+}
+function launch(){
+  const x=W*(0.25+Math.random()*0.5),y=H*(0.22+Math.random()*0.25);
+  launchAt(x,y,design);
+  const r=judge(design);
   const t=TYPES.find(x=>x.id===design.type);
   msg(t.name+" "+design.size+"号を打ち上げました。"+
-    (newly.length?" 注文「"+newly.join("」「")+"」達成！":"")+
-    (opened.length?" 新しい型「"+opened.join("」「")+"」が開きました。":""));
+    (r.newly.length?" 注文「"+r.newly.join("」「")+"」達成！":"")+
+    (r.opened.length?" 新しい型「"+r.opened.join("」「")+"」が開きました。":"")+
+    (r.fest?" 今日の祭りを達成しました！連続 "+festivalStreak(state.festival)+" 日です。":""));
 }
 function frame(){
   ctx.clearRect(0,0,W,H);
@@ -355,8 +413,10 @@ canvas.addEventListener("click",e=>{
   const r=canvas.getBoundingClientRect();
   const x=e.clientX-r.left,y=Math.max(30,e.clientY-r.top);
   launchAt(x,y,design);
-  state.launches++;save();renderOrders();
-  msg("空のその場所へ打ち上げました。（注文の判定は「打ち上げる」ボタンで）");
+  const res=judge(design);
+  msg("空のその場所へ打ち上げました。"+
+    (res.newly.length?" 注文「"+res.newly.join("」「")+"」達成！":"")+
+    (res.fest?" 今日の祭りを達成しました！":""));
 });
 $("size").addEventListener("input",e=>{design.size=Number(e.target.value);$("sizeLabel").textContent=design.size+"号"});
 $("saveShell").addEventListener("click",()=>{
@@ -369,7 +429,7 @@ $("saveShell").addEventListener("click",()=>{
 });
 $("soundBtn").addEventListener("click",()=>{state.sound=!state.sound;save();renderControls();msg("音を"+(state.sound?"入れ":"切り")+"ました。")});
 $("resetBtn").addEventListener("click",()=>{
-  if(!confirm("打ち上げ・注文・棚の記録をすべて消しますか？"))return;
+  if(!confirm("打ち上げ・注文・棚・今日の祭りの記録をすべて消しますか？"))return;
   state=sanitize(null);design={type:"botan",colors:["shu","gold"],size:5};
   save();renderControls();renderOrders();renderShelf();msg("記録を消しました。まっさらな夜空です。");
 });
